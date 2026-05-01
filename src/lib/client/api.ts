@@ -7,11 +7,22 @@ export type BookSummary = {
   chapterCount: number;
   segmentCount: number;
   progressLabel: string;
+  replacedCount?: number;
 };
 
 export type DiscussionQuestion = {
   type: "fact" | "understanding" | "open";
   prompt: string;
+};
+
+export type BookImage = {
+  id: number;
+  chapterIndex: number;
+  imageIndex: number;
+  fileName: string;
+  mediaType: string;
+  alt: string | null;
+  url: string;
 };
 
 export type SegmentDetail = {
@@ -20,11 +31,16 @@ export type SegmentDetail = {
   segmentIndex: number;
   text: string;
   sentences: string[];
+  images: BookImage[];
   prep: {
     vocabulary: Array<{
       term: string;
       english: string;
       chinese: string;
+      partOfSpeech?: string;
+      note?: string;
+      collocations?: string[];
+      example?: string;
     }>;
     phrases: string[];
     grammar: string[];
@@ -38,6 +54,7 @@ export type BookDetail = BookSummary & {
     title: string;
     href: string;
     text: string;
+    images: BookImage[];
   }>;
   segments: SegmentDetail[];
   progress: {
@@ -52,8 +69,11 @@ export type BookDetail = BookSummary & {
 export type UserId = "sister" | "brother";
 
 export async function fetchBooks(userId: UserId): Promise<BookSummary[]> {
-  const response = await fetch(`/api/books?userId=${userId}`, {
+  const response = await fetch(`/api/books?userId=${userId}&t=${Date.now()}`, {
     cache: "no-store",
+    headers: {
+      "cache-control": "no-cache",
+    },
   });
 
   if (!response.ok) {
@@ -61,6 +81,17 @@ export async function fetchBooks(userId: UserId): Promise<BookSummary[]> {
   }
 
   return (await response.json()).books;
+}
+
+export async function deleteBook(bookId: string): Promise<void> {
+  const response = await fetch(`/api/books/${bookId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || "删除失败");
+  }
 }
 
 export async function fetchBookDetail(
@@ -103,4 +134,3 @@ export async function saveReaderProgress({
     }),
   });
 }
-

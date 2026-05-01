@@ -8,6 +8,16 @@ export type ParsedEpubChapter = {
   title: string;
   href: string;
   text: string;
+  images: ParsedEpubImage[];
+};
+
+export type ParsedEpubImage = {
+  index: number;
+  href: string;
+  fileName: string;
+  mediaType: string;
+  alt: string | null;
+  data: Buffer;
 };
 
 export type ParsedEpubCover = {
@@ -59,8 +69,86 @@ function joinZipPath(basePath: string, href: string): string {
   return path.posix.normalize(path.posix.join(path.posix.dirname(basePath), href));
 }
 
+function stripHrefSuffix(href: string): string {
+  return href.split("#")[0]?.split("?")[0]?.trim() ?? "";
+}
+
 function fileNameFromHref(href: string): string {
   return path.posix.basename(href);
+}
+
+function inferImageMediaType(filePath: string): string {
+  const ext = path.posix.extname(filePath).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".gif") return "image/gif";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".svg") return "image/svg+xml";
+  return "image/jpeg";
+}
+
+function parseTagAttributes(tag: string): Map<string, string> {
+  const attributes = new Map<string, string>();
+  const attributePattern = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+
+  for (const match of tag.matchAll(attributePattern)) {
+    const key = match[1]?.toLowerCase();
+    const value = match[2] ?? match[3] ?? match[4] ?? "";
+
+    if (key) {
+      attributes.set(key, value);
+    }
+  }
+
+  return attributes;
+}
+
+async function extractChapterImages({
+  chapterHtml,
+  chapterPath,
+  mediaTypesByPath,
+  zip,
+}: {
+  chapterHtml: string;
+  chapterPath: string;
+  mediaTypesByPath: Map<string, string>;
+  zip: JSZip;
+}): Promise<ParsedEpubImage[]> {
+  const images: ParsedEpubImage[] = [];
+  const imageTagPattern = /<(?:img|image)\b[^>]*>/gi;
+
+  for (const match of chapterHtml.matchAll(imageTagPattern)) {
+    const attributes = parseTagAttributes(match[0]);
+    const href =
+      attributes.get("src") ?? attributes.get("href") ?? attributes.get("xlink:href");
+
+    if (!href || href.startsWith("data:")) {
+      continue;
+    }
+
+    const cleanHref = stripHrefSuffix(href);
+
+    if (!cleanHref) {
+      continue;
+    }
+
+    const imagePath = joinZipPath(chapterPath, cleanHref);
+    const imageFile = zip.file(imagePath);
+
+    if (!imageFile) {
+      continue;
+    }
+
+    images.push({
+      index: images.length,
+      href,
+      fileName: fileNameFromHref(imagePath),
+      mediaType: mediaTypesByPath.get(imagePath) ?? inferImageMediaType(imagePath),
+      alt: attributes.get("alt")?.trim() || null,
+      data: await imageFile.async("nodebuffer"),
+    });
+  }
+
+  return images;
 }
 
 function cleanHtml(html: string): string {
@@ -142,6 +230,12 @@ export async function parseEpub(buffer: Buffer): Promise<ParsedEpub> {
   const spine = asRecord(opfPackage.spine);
   const manifestItems = asArray(manifest.item as XmlRecord | XmlRecord[]).map(asRecord);
   const spineItems = asArray(spine.itemref as XmlRecord | XmlRecord[]).map(asRecord);
+  const mediaTypesByPath = new Map(
+    manifestItems.map((item) => [
+      joinZipPath(opfPath, stripHrefSuffix(textValue(item.href))),
+      textValue(item["media-type"]),
+    ]),
+  );
 
   const title = textValue(metadata.title) || "Untitled";
   const author = textValue(metadata.creator) || "Unknown Author";
@@ -184,12 +278,20 @@ export async function parseEpub(buffer: Buffer): Promise<ParsedEpub> {
 
     const heading = extractLeadingHeading(chapterHtml);
     const text = cleanHtml(heading.htmlWithoutHeading);
+    const images = await extractChapterImages({
+      chapterHtml,
+      chapterPath,
+      mediaTypesByPath,
+      zip,
+    });
+
     chapters.push({
       index: chapters.length,
       title:
         heading.title || extractChapterTitle(text, `Chapter ${chapters.length + 1}`),
       href,
       text,
+      images,
     });
   }
 

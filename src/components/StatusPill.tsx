@@ -1,5 +1,14 @@
 export function StatusPill({ status }: { status: string }) {
   const ready = status === "ready";
+  const noText = status === "no_text";
+
+  if (noText) {
+    return (
+      <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-medium text-rose-800">
+        图片版
+      </span>
+    );
+  }
 
   return (
     <span
@@ -13,4 +22,3 @@ export function StatusPill({ status }: { status: string }) {
     </span>
   );
 }
-

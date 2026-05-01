@@ -26,6 +26,7 @@ async function createTinyEpub(): Promise<Buffer> {
       </metadata>
       <manifest>
         <item id="cover-image" href="images/cover.png" media-type="image/png" properties="cover-image"/>
+        <item id="tree-house-picture" href="images/tree-house.png" media-type="image/png"/>
         <item id="chapter-1" href="chapters/chapter1.xhtml" media-type="application/xhtml+xml"/>
         <item id="chapter-2" href="chapters/chapter2.xhtml" media-type="application/xhtml+xml"/>
       </manifest>
@@ -36,6 +37,7 @@ async function createTinyEpub(): Promise<Buffer> {
     </package>`,
   );
   zip.file("OEBPS/images/cover.png", Buffer.from([137, 80, 78, 71]));
+  zip.file("OEBPS/images/tree-house.png", Buffer.from([1, 2, 3, 4]));
   zip.file(
     "OEBPS/chapters/chapter1.xhtml",
     `<!doctype html>
@@ -44,6 +46,7 @@ async function createTinyEpub(): Promise<Buffer> {
       <body>
         <h1>Chapter One</h1>
         <p>Jack saw a bright tree house. Annie climbed the ladder.</p>
+        <p><img src="../images/tree-house.png" alt="A tree house in the woods"/></p>
       </body>
     </html>`,
   );
@@ -79,12 +82,23 @@ describe("parseEpub", () => {
         title: "Chapter One",
         href: "chapters/chapter1.xhtml",
         text: "Jack saw a bright tree house. Annie climbed the ladder.",
+        images: [
+          {
+            index: 0,
+            href: "../images/tree-house.png",
+            fileName: "tree-house.png",
+            mediaType: "image/png",
+            alt: "A tree house in the woods",
+            data: Buffer.from([1, 2, 3, 4]),
+          },
+        ],
       },
       {
         index: 1,
         title: "Chapter Two",
         href: "chapters/chapter2.xhtml",
         text: "The wind began to blow. The room spun faster and faster.",
+        images: [],
       },
     ]);
   });

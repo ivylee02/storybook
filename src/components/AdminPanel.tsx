@@ -1,9 +1,9 @@
 "use client";
 
-import { RefreshCw, Upload } from "lucide-react";
+import { Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { fetchBooks, type BookSummary } from "@/lib/client/api";
+import { deleteBook, fetchBooks, type BookSummary } from "@/lib/client/api";
 import { StatusPill } from "./StatusPill";
 import { ServerNotice } from "./ServerNotice";
 
@@ -11,11 +11,26 @@ export function AdminPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [books, setBooks] = useState<BookSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
-  async function refresh() {
-    setBooks(await fetchBooks("sister"));
+  async function refresh({ announce = false }: { announce?: boolean } = {}) {
+    setRefreshing(true);
+    try {
+      setBooks(await fetchBooks("sister"));
+      const refreshedAt = new Date();
+      setLastRefreshedAt(refreshedAt);
+      if (announce) {
+        setMessage(`已刷新：${refreshedAt.toLocaleTimeString()}。`);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "刷新失败");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   useEffect(() => {
@@ -51,16 +66,45 @@ export function AdminPanel() {
         fileRef.current.value = "";
       }
       setSelectedFileName(null);
+      await refresh();
       setMessage(
-        [payload.note, `已导入《${payload.book.title}》。`]
+        [
+          payload.note,
+          payload.book.replacedCount
+            ? `已替换 ${payload.book.replacedCount} 个旧版本。`
+            : null,
+          `已导入《${payload.book.title}》。`,
+        ]
           .filter(Boolean)
           .join(" "),
       );
-      await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "上传失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleDelete(book: BookSummary) {
+    const confirmed = window.confirm(
+      `确定删除《${book.title}》吗？这会删除电脑本地保存的书籍、图片、音频缓存和阅读进度。`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingBookId(book.id);
+    setMessage(`正在删除《${book.title}》...`);
+
+    try {
+      await deleteBook(book.id);
+      await refresh();
+      setMessage(`已删除《${book.title}》。`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "删除失败");
+    } finally {
+      setDeletingBookId(null);
     }
   }
 
@@ -127,13 +171,25 @@ export function AdminPanel() {
 
       <section className="mt-6">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-950">已导入书籍</h2>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-950">已导入书籍</h2>
+            {lastRefreshedAt ? (
+              <p className="mt-1 text-xs text-slate-500">
+                最近刷新：{lastRefreshedAt.toLocaleTimeString()}
+              </p>
+            ) : null}
+          </div>
           <button
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800"
-            onClick={() => refresh()}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={refreshing}
+            onClick={() => refresh({ announce: true })}
             type="button"
           >
-            <RefreshCw aria-hidden="true" size={16} />
+            <RefreshCw
+              aria-hidden="true"
+              className={refreshing ? "animate-spin" : undefined}
+              size={16}
+            />
             刷新
           </button>
         </div>
@@ -148,6 +204,7 @@ export function AdminPanel() {
                   <th className="px-4 py-3 font-medium">作者</th>
                   <th className="px-4 py-3 font-medium">进度</th>
                   <th className="px-4 py-3 font-medium">状态</th>
+                  <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -160,6 +217,25 @@ export function AdminPanel() {
                     <td className="px-4 py-3 text-slate-600">{book.progressLabel}</td>
                     <td className="px-4 py-3">
                       <StatusPill status={book.prepStatus} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        className="inline-flex h-9 items-center gap-2 rounded-md border border-rose-200 bg-white px-3 text-sm font-medium text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={deletingBookId === book.id || busy}
+                        onClick={() => handleDelete(book)}
+                        type="button"
+                      >
+                        {deletingBookId === book.id ? (
+                          <Loader2
+                            aria-hidden="true"
+                            className="animate-spin"
+                            size={16}
+                          />
+                        ) : (
+                          <Trash2 aria-hidden="true" size={16} />
+                        )}
+                        删除
+                      </button>
                     </td>
                   </tr>
                 ))}

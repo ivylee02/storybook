@@ -59,6 +59,19 @@ function migrate(db: Database.Database) {
       questions_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS chapter_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      chapter_index INTEGER NOT NULL,
+      image_index INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      media_type TEXT NOT NULL,
+      alt TEXT,
+      UNIQUE(book_id, chapter_index, image_index),
+      UNIQUE(book_id, file_name)
+    );
+
     CREATE TABLE IF NOT EXISTS progress (
       user_id TEXT NOT NULL,
       book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -81,4 +94,3 @@ function migrate(db: Database.Database) {
     );
   `);
 }
-

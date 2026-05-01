@@ -7,6 +7,7 @@ export type DataPaths = {
   uploadsDir: string;
   coversDir: string;
   audioDir: string;
+  assetsDir: string;
 };
 
 export function resolveDataPaths(dataDir?: string): DataPaths {
@@ -22,6 +23,7 @@ export function resolveDataPaths(dataDir?: string): DataPaths {
     uploadsDir: path.join(root, "uploads"),
     coversDir: path.join(root, "covers"),
     audioDir: path.join(root, "audio"),
+    assetsDir: path.join(root, "assets"),
   };
 }
 
@@ -31,5 +33,6 @@ export function ensureDataPaths(dataDir?: string): DataPaths {
   mkdirSync(paths.uploadsDir, { recursive: true });
   mkdirSync(paths.coversDir, { recursive: true });
   mkdirSync(paths.audioDir, { recursive: true });
+  mkdirSync(paths.assetsDir, { recursive: true });
   return paths;
 }
