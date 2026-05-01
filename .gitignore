@@ -1,0 +1,11 @@
+.next/
+.playwright-cli/
+node_modules/
+data/
+output/
+coverage/
+.env.local
+.env*.local
+*.log
+dist/
+build/
